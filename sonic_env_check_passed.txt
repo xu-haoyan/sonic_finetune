@@ -1,0 +1,21 @@
+GR00T-WholeBodyControl Environment Check
+Platform: Linux x86_64
+Python:   /data/xhy/conda/envs/sonic_isaaclab/bin/python
+
+Basic:
+  [+] Python version: 3.11.15
+  [+] Git LFS: installed, files pulled
+  [+] CUDA: NVIDIA H20-3e (CUDA 12.8)
+  [+] PyTorch: 2.7.0+cu128
+  [+] Disk space: 203 GB free
+
+Training:
+  [+] Isaac Lab: unknown
+  [+] gear_sonic: installed (0.1.0)
+  [+] hydra-core: 1.3.2
+  [+] trl: 0.28.0
+  [+] transformers: 5.13.0
+  [+] accelerate: 1.14.0
+  [+] wandb: 0.28.0
+
+All checks passed.
