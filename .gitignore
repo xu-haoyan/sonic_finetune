@@ -42,7 +42,7 @@ __pypackages__/
 .venv_camera/
 .venv_inference/
 env/
-envs/
+/envs/
 conda/
 .conda/
 
@@ -226,3 +226,11 @@ xrobotoolkit_sdk.cpython-*-*-*.so
 
 # Hugging Face upload/maintenance scripts (internal use only)
 huggingface/
+
+# Keep source env modules
+!gear_sonic/envs/
+!gear_sonic/envs/**
+
+# Ignore generated files inside restored env modules
+gear_sonic/envs/**/__pycache__/
+gear_sonic/envs/**/*.py[cod]
