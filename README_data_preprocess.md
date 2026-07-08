@@ -146,12 +146,15 @@ data/custom_motion_lib/reports/replay_command.sh
 It writes:
 
 ```text
-/data/xhy/GR00T-WholeBodyControl/data/custom_motion_lib/reports/custom_replay.mp4
+/data/xhy/GR00T-WholeBodyControl/data/custom_motion_lib/reports/custom_replay_6env_gpu3.mp4
 ```
 
-The current command records one environment (`num_envs=1`) because the replay
-video writer saves only the first tiled camera frame. This gives a clearer
-single-motion view than a multi-env grid.
+The current command uses GPU 3 by default and records all six custom motions in
+one 2x3 tiled replay video (`num_envs=6`). The replay video writer tiles every
+environment camera frame, so the output is suitable for checking all custom
+motions in one pass. Override `REPLAY_NUM_ENVS`, `REPLAY_CAMERA_OFFSET`, or
+`REPLAY_VIDEO` from the shell when a single-motion or alternate-camera check is
+needed.
 
 During replay, inspect:
 

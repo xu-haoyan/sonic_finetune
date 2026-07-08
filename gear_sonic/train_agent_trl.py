@@ -326,6 +326,8 @@ def main(config: OmegaConf):
             loop=config.get("replay_loop_num", True),
             save_video_path=_save_video_path,
             grid_spacing=config.get("replay_grid_spacing", 2.0),
+            grid_rows=config.get("replay_grid_rows", None),
+            grid_cols=config.get("replay_grid_cols", None),
         )
         os._exit(0)
     if config.get("vplanner_replay", False):

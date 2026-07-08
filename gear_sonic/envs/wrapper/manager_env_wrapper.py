@@ -1312,6 +1312,7 @@ class ManagerEnvWrapper:
                 logger.info("         Set ++manager_env.config.render_results=True to enable it.")
             else:
                 import imageio
+                import math
 
                 os.makedirs(os.path.dirname(os.path.abspath(save_video_path)), exist_ok=True)
                 video_writer = imageio.get_writer(
@@ -1321,7 +1322,12 @@ class ManagerEnvWrapper:
                     quality=5,
                     pixelformat="yuv420p",
                 )
-                logger.info(f"[Video] Recording to: {save_video_path}")
+                video_grid_cols = grid_cols or int(math.ceil(math.sqrt(self.num_envs)))
+                video_grid_rows = grid_rows or int(math.ceil(self.num_envs / video_grid_cols))
+                logger.info(
+                    f"[Video] Recording {self.num_envs} env(s) as "
+                    f"{video_grid_rows}x{video_grid_cols} grid to: {save_video_path}"
+                )
 
         # Run the rendering loop
         frame_time = 1.0 / target_fps
@@ -1349,9 +1355,25 @@ class ManagerEnvWrapper:
                     # Update camera to refresh its data after render
                     self.env.scene["eval_camera"].update(dt=0.0)
 
-                    # Grab frame from camera
+                    # Grab frame from camera. For multi-env replay, tile every env
+                    # into one video so all custom motions can be inspected at once.
                     rgb_frame = self.env.scene["eval_camera"].data.output["rgb"]
-                    frame = rgb_frame[0].cpu().numpy().astype(np.uint8)
+                    frames = rgb_frame[: self.num_envs].cpu().numpy().astype(np.uint8)
+                    if frames.shape[0] == 1:
+                        frame = frames[0]
+                    else:
+                        h, w = frames.shape[1:3]
+                        blank = np.zeros((h, w, frames.shape[3]), dtype=np.uint8)
+                        cells = [frames[i] for i in range(frames.shape[0])]
+                        while len(cells) < video_grid_rows * video_grid_cols:
+                            cells.append(blank)
+                        rows = []
+                        for row_idx in range(video_grid_rows):
+                            start = row_idx * video_grid_cols
+                            rows.append(
+                                np.concatenate(cells[start : start + video_grid_cols], axis=1)
+                            )
+                        frame = np.concatenate(rows, axis=0)
                     video_writer.append_data(frame)
                     frame_count += 1
 
