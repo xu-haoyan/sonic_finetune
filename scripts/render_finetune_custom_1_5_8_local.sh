@@ -11,7 +11,9 @@ PYTHON_BIN="${PYTHON_BIN:-python}"
 GPU_ID="${GPU_ID:-0}"
 
 CHECKPOINT="${CHECKPOINT:-trained_models/sonic_custom_1_5_8_ft_gpu7_676/model_step_000300.pt}"
-MOTION_FILE="${MOTION_FILE:-data/finetune_motion_lib_selected_1_5_8/robot_filtered_676_trimmed}"
+REPO_MOTION_FILE="datasets/finetune_motion_lib_selected_1_5_8/robot_filtered_676_trimmed"
+LEGACY_MOTION_FILE="data/finetune_motion_lib_selected_1_5_8/robot_filtered_676_trimmed"
+MOTION_FILE="${MOTION_FILE:-${REPO_MOTION_FILE}}"
 SMPL_MOTION_FILE="${SMPL_MOTION_FILE:-dummy}"
 SAVE_RENDERING_DIR="${SAVE_RENDERING_DIR:-data/finetune_motion_lib_selected_1_5_8/reports/eval_model_000300}"
 
@@ -30,9 +32,13 @@ if [[ ! -f "${CHECKPOINT}" ]]; then
   exit 1
 fi
 
+if [[ ! -d "${MOTION_FILE}" && "${MOTION_FILE}" == "${REPO_MOTION_FILE}" && -d "${LEGACY_MOTION_FILE}" ]]; then
+  MOTION_FILE="${LEGACY_MOTION_FILE}"
+fi
+
 if [[ ! -d "${MOTION_FILE}" ]]; then
   echo "Missing motion directory: ${MOTION_FILE}" >&2
-  echo "Rsync it from the training server before rendering." >&2
+  echo "Run: git lfs pull" >&2
   exit 1
 fi
 
