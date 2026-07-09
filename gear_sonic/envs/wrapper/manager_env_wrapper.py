@@ -2103,10 +2103,15 @@ class ManagerEnvWrapper:
                                 self._replay_active = False
                                 return False
                     else:
-                        # If any motion is complete and not looping, end replay
-                        logger.info("Replay complete!")
-                        self._replay_active = False
-                        return False
+                        # Keep shorter motions visible on their final frame while
+                        # longer motions continue, so batch replay covers every env.
+                        self._replay_time_steps = torch.minimum(
+                            self._replay_time_steps, self._replay_num_steps_per_env - 1
+                        )
+                        if completed.all():
+                            logger.info("Replay complete!")
+                            self._replay_active = False
+                            return False
 
         # Update the robot states
         self._update_replay_frame()

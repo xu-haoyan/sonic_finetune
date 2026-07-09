@@ -7,6 +7,8 @@ body_pos.csv, body_quat.csv) or as a joblib PKL with the same fields. This
 script converts that data into the motion_lib PKL format expected by SONIC
 training (root_trans_offset, pose_aa, dof, root_rot, fps).
 
+Supports flat hhtools robot CSVs in addition to the original SOMA/Bones modes.
+
 Supports five input modes:
   1. Single motion directory with CSVs (joint_pos.csv, body_pos.csv, body_quat.csv)
   2. Parent directory containing multiple motion subdirectories
@@ -222,6 +224,88 @@ def load_bones_csv(csv_path: str) -> dict:
     }
 
 
+def is_hhtools_csv(csv_path: str) -> bool:
+    """Return True for hhtools robot CSVs with time/root/dof columns."""
+    with open(csv_path, encoding="utf-8") as f:
+        for line in f:
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            cols = stripped.split(",")
+            return (
+                len(cols) >= 8 + NUM_DOF
+                and cols[:8]
+                == [
+                    "time",
+                    "root_x",
+                    "root_y",
+                    "root_z",
+                    "root_qx",
+                    "root_qy",
+                    "root_qz",
+                    "root_qw",
+                ]
+                and all(c.startswith("dof_") for c in cols[8:])
+            )
+    return False
+
+
+def load_hhtools_csv(csv_path: str) -> dict:
+    """Load hhtools flat robot CSVs.
+
+    hhtools CSV format: time, root position in metres, root quaternion xyzw,
+    then 29 G1 DOFs in radians. The Unitree G1 preset DOF order matches the
+    MuJoCo/MJCF actuator order used by the Bones flat CSV path.
+    """
+    import pandas as pd
+
+    data = pd.read_csv(csv_path, comment="#")
+    root_cols = ["root_x", "root_y", "root_z"]
+    quat_cols = ["root_qx", "root_qy", "root_qz", "root_qw"]
+    joint_cols = [c for c in data.columns if c.startswith("dof_")]
+    missing = [c for c in [*root_cols, *quat_cols] if c not in data.columns]
+    if missing:
+        raise ValueError(f"missing hhtools columns: {missing}")
+    if len(joint_cols) != NUM_DOF:
+        raise ValueError(f"expected {NUM_DOF} dof_* columns, got {len(joint_cols)}")
+
+    T = len(data)
+    root_pos = data[root_cols].to_numpy(dtype=np.float32)
+    root_quat_xyzw = data[quat_cols].to_numpy(dtype=np.float32)
+    quat_norm = np.linalg.norm(root_quat_xyzw, axis=1, keepdims=True)
+    root_quat_xyzw = root_quat_xyzw / np.maximum(quat_norm, 1e-8)
+    root_quat_wxyz = root_quat_xyzw[:, [3, 0, 1, 2]]
+
+    joint_pos_mj = data[joint_cols].to_numpy(dtype=np.float32)
+
+    body_pos_w = np.zeros((T, 14, 3), dtype=np.float32)
+    body_pos_w[:, 0, :] = root_pos
+    body_quat_w = np.zeros((T, 14, 4), dtype=np.float32)
+    body_quat_w[:, :, 0] = 1.0
+    body_quat_w[:, 0, :] = root_quat_wxyz
+
+    return {
+        "joint_pos": joint_pos_mj,
+        "body_pos_w": body_pos_w,
+        "body_quat_w": body_quat_w,
+        "joint_order": "mj",
+    }
+
+
+def load_flat_robot_csv(csv_path: str, *, allow_hhtools: bool = False) -> dict:
+    """Load a flat robot CSV, auto-detecting hhtools vs Bones-SEED format."""
+    if is_hhtools_csv(csv_path):
+        if not allow_hhtools:
+            raise ValueError(
+                "hhtools robot CSV detected. hhtools retarget outputs are not "
+                "automatically accepted because their source-to-canonical mapping "
+                "can differ from SONIC/SOMA conventions. Re-run with "
+                "--allow_hhtools_csv only after visually validating the retarget."
+            )
+        return load_hhtools_csv(csv_path)
+    return load_bones_csv(csv_path)
+
+
 def load_csv_motion(motion_dir: str) -> dict:
     """Load a single motion from a directory of CSV files."""
     joint_pos_f = os.path.join(motion_dir, "joint_pos.csv")
@@ -351,7 +435,7 @@ def init_humanoid_fk():
 
 def process_session_csvs(args_tuple):
     """Process all CSVs in a single session directory. Used by multiprocessing."""
-    session_dir, session_name, out_dir, fps, fps_source = args_tuple
+    session_dir, session_name, out_dir, fps, fps_source, allow_hhtools_csv = args_tuple
     import warnings
 
     warnings.filterwarnings("ignore")
@@ -370,7 +454,9 @@ def process_session_csvs(args_tuple):
             converted += 1  # skip existing
             continue
         try:
-            seq = load_bones_csv(os.path.join(session_dir, csv_f))
+            seq = load_flat_robot_csv(
+                os.path.join(session_dir, csv_f), allow_hhtools=allow_hhtools_csv
+            )
             fps_for_convert = fps_source if fps_source else fps
             entry = convert_sequence(seq, fps_for_convert)
             if fps_source and fps_source != fps:
@@ -414,6 +500,14 @@ def main():
         default=8,
         help="Number of parallel workers for --individual mode",
     )
+    parser.add_argument(
+        "--allow_hhtools_csv",
+        action="store_true",
+        help=(
+            "Allow hhtools robot CSV input. Use only after validating that the "
+            "hhtools retarget source-to-canonical mapping matches the dataset."
+        ),
+    )
     args = parser.parse_args()
 
     print(f"G1 {NUM_DOF} DOFs, {NUM_BODIES} bodies (hardcoded axes)")
@@ -443,10 +537,28 @@ def main():
             for d in subdirs:
                 subdir = os.path.join(args.input, d)
                 if any(f.endswith(".csv") for f in os.listdir(subdir)):
-                    session_dirs.append((subdir, d, args.output, args.fps, args.fps_source))
+                    session_dirs.append(
+                        (
+                            subdir,
+                            d,
+                            args.output,
+                            args.fps,
+                            args.fps_source,
+                            args.allow_hhtools_csv,
+                        )
+                    )
         elif has_csvs:
             session_name = os.path.basename(args.input.rstrip("/"))
-            session_dirs.append((args.input, session_name, args.output, args.fps, args.fps_source))
+            session_dirs.append(
+                (
+                    args.input,
+                    session_name,
+                    args.output,
+                    args.fps,
+                    args.fps_source,
+                    args.allow_hhtools_csv,
+                )
+            )
 
         print(f"\nBatch converting {len(session_dirs)} sessions with {args.num_workers} workers")
         print(f"Output: {args.output}")
@@ -497,7 +609,7 @@ def main():
         print(f"  {seq['joint_pos'].shape[0]} frames")
 
     elif os.path.isdir(args.input):
-        # Check if directory contains flat CSVs (Bones-SEED format)
+        # Check if directory contains flat robot CSVs (Bones-SEED or hhtools format)
         csv_files = sorted([f for f in os.listdir(args.input) if f.endswith(".csv")])
         subdirs = sorted(
             [d for d in os.listdir(args.input) if os.path.isdir(os.path.join(args.input, d))]
@@ -507,17 +619,19 @@ def main():
             os.path.exists(os.path.join(args.input, d, "joint_pos.csv"))
             for d in subdirs[:5]  # check first 5 subdirs
         ):
-            # Mode 4: Directory of flat Bones-SEED CSVs
-            print(f"Scanning directory for Bones-SEED CSVs: {args.input}")
+            # Mode 4: Directory of flat robot CSVs
+            print(f"Scanning directory for flat robot CSVs: {args.input}")
             for csv_f in csv_files:
                 csv_path = os.path.join(args.input, csv_f)
                 name = os.path.splitext(csv_f)[0]
                 try:
-                    seq = load_bones_csv(csv_path)
+                    seq = load_flat_robot_csv(
+                        csv_path, allow_hhtools=args.allow_hhtools_csv
+                    )
                     sequences[name] = seq
                 except Exception as e:  # noqa: BLE001
                     print(f"  WARNING: Failed to load {csv_f}: {e}")
-            print(f"  Found {len(sequences)} Bones-SEED CSV motions")
+            print(f"  Found {len(sequences)} flat robot CSV motions")
         elif subdirs:
             # Check if subdirs contain flat CSVs (batch of session dirs)
             has_session_csvs = False
@@ -529,8 +643,8 @@ def main():
                     break
 
             if has_session_csvs:
-                # Mode 5: Parent dir of session dirs containing Bones-SEED CSVs
-                print(f"Scanning session directories for Bones-SEED CSVs: {args.input}")
+                # Mode 5: Parent dir of session dirs containing flat robot CSVs
+                print(f"Scanning session directories for flat robot CSVs: {args.input}")
                 for dname in sorted(subdirs):
                     subdir = os.path.join(args.input, dname)
                     sub_csvs = sorted([f for f in os.listdir(subdir) if f.endswith(".csv")])
@@ -538,7 +652,9 @@ def main():
                         csv_path = os.path.join(subdir, csv_f)
                         name = os.path.splitext(csv_f)[0]
                         try:
-                            seq = load_bones_csv(csv_path)
+                            seq = load_flat_robot_csv(
+                                csv_path, allow_hhtools=args.allow_hhtools_csv
+                            )
                             sequences[name] = seq
                         except Exception as e:  # noqa: BLE001
                             print(f"  WARNING: Failed to load {dname}/{csv_f}: {e}")

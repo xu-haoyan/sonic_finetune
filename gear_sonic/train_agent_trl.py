@@ -266,9 +266,21 @@ def main(config: OmegaConf):
         args_cli.device = device
 
         # Base kit args (quiet logs)
-        args_cli.kit_args = (
-            "--/log/level=error --/log/fileLogLevel=error --/log/outputStreamLevel=error"
+        kit_args = "--/log/level=error --/log/fileLogLevel=error --/log/outputStreamLevel=error"
+        if args_cli.headless:
+            kit_args += " --no-window"
+
+        render_gpu_idx = config.get("render_gpu_idx", os.environ.get("RENDER_GPU_IDX", None))
+        if render_gpu_idx is not None:
+            kit_args += f" --/renderer/activeGpu={int(render_gpu_idx)}"
+
+        kit_registry_cache_dir = config.get(
+            "kit_registry_cache_dir", os.environ.get("KIT_REGISTRY_CACHE_DIR", None)
         )
+        if kit_registry_cache_dir:
+            kit_args += f" --/app/extensions/registryCacheFull={kit_registry_cache_dir}"
+
+        args_cli.kit_args = kit_args
 
         # AppLauncher can't handle multiple processes creating it at the same time so we need a lock
         _lock_path = "/tmp/isaaclab_app_launcher.lock"
@@ -321,7 +333,17 @@ def main(config: OmegaConf):
     env = create_manager_env(config, device, args_cli)
     if config.get("replay", False):
         _save_video_path = config.get("replay_save_video", None)
+        replay_motion_ids = config.get("replay_motion_ids", None)
+        if isinstance(replay_motion_ids, str):
+            replay_motion_ids = [
+                int(item.strip())
+                for item in replay_motion_ids.strip("[]").split(",")
+                if item.strip()
+            ]
+        elif replay_motion_ids is not None:
+            replay_motion_ids = list(replay_motion_ids)
         env.run_replay(
+            motion_id=replay_motion_ids,
             start_time_step=-1,
             loop=config.get("replay_loop_num", True),
             save_video_path=_save_video_path,
