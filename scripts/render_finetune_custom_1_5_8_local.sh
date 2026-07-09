@@ -4,7 +4,7 @@ set -euo pipefail
 # Local desktop rendering script for the custom 1/5/8 finetuned policy.
 # Expected setup:
 #   1. Pull this repo with Git LFS enabled.
-#   2. Rsync the motion directory from the training server.
+#   2. Run git lfs pull for the checkpoint and motion dataset.
 #   3. Run this script inside an IsaacSim/IsaacLab-capable Python environment.
 
 PYTHON_BIN="${PYTHON_BIN:-python}"
@@ -23,6 +23,21 @@ MAX_RENDER_STEPS="${MAX_RENDER_STEPS:-500}"
 RENDER_FRAME_SKIP="${RENDER_FRAME_SKIP:-2}"
 HEADLESS="${HEADLESS:-True}"
 USE_WANDB="${USE_WANDB:-false}"
+
+case "${HEADLESS,,}" in
+  1|true|yes|on)
+    HEADLESS_ARG="true"
+    ISAACLAB_HEADLESS_ENV="1"
+    ;;
+  0|false|no|off)
+    HEADLESS_ARG="false"
+    ISAACLAB_HEADLESS_ENV="0"
+    ;;
+  *)
+    echo "HEADLESS must be one of true/false/1/0, got: ${HEADLESS}" >&2
+    exit 1
+    ;;
+esac
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -48,12 +63,13 @@ export TMPDIR="${TMPDIR:-$(pwd)/.tmp}"
 if [[ -n "${GPU_ID}" ]]; then
   export CUDA_VISIBLE_DEVICES="${GPU_ID}"
 fi
+export HEADLESS="${ISAACLAB_HEADLESS_ENV}"
 
 cmd=(
   "${PYTHON_BIN}" gear_sonic/eval_agent_trl.py
   "checkpoint=${CHECKPOINT}"
   "+num_envs=${NUM_ENVS}"
-  "+headless=${HEADLESS}"
+  "+headless=${HEADLESS_ARG}"
   "manager_env/recorders=render"
   "++manager_env.config.render_results=true"
   "++manager_env.config.max_render_envs=${MAX_RENDER_ENVS}"
@@ -73,6 +89,7 @@ printf 'Checkpoint: %s\n' "${CHECKPOINT}"
 printf 'Motion file: %s\n' "${MOTION_FILE}"
 printf 'Render dir: %s\n' "${SAVE_RENDERING_DIR}"
 printf 'Num envs: %s\n' "${NUM_ENVS}"
+printf 'Headless: %s\n' "${HEADLESS_ARG}"
 printf 'Max render steps: %s\n' "${MAX_RENDER_STEPS}"
 printf 'Command:\n'
 printf '  %q' "${cmd[@]}"
