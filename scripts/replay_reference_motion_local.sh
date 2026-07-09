@@ -69,11 +69,13 @@ fi
 export HEADLESS="${ISAACLAB_HEADLESS_ENV}"
 
 printf 'First available motion keys:\n'
-find "${MOTION_FILE}" -type f -name '*.pkl' \
-  | sed 's#^.*/##; s#\.pkl$##' \
-  | sort \
-  | head -40 \
-  | nl -v 0
+{
+  find "${MOTION_FILE}" -type f -name '*.pkl' \
+    | sed 's#^.*/##; s#\.pkl$##' \
+    | sort \
+    | head -40 \
+    | nl -v 0
+} || true
 printf '\n'
 
 cmd=(
