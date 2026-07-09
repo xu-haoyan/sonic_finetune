@@ -27,6 +27,7 @@ MOTION_KEY="${MOTION_KEY:-}"
 # Motion ids are after optional MOTION_KEY filtering. For one exact MOTION_KEY,
 # keep the default [0]. For six motions, use MOTION_IDS='[0,1,2,3,4,5]'.
 MOTION_IDS="${MOTION_IDS:-[0]}"
+ALLOW_FILTERED_MOTION_IDS="${ALLOW_FILTERED_MOTION_IDS:-false}"
 
 SAVE_VIDEO_PATH="${SAVE_VIDEO_PATH:-data/finetune_motion_lib_selected_1_5_8/reports/reference_replay.mp4}"
 RENDER_WIDTH="${RENDER_WIDTH:-960}"
@@ -57,6 +58,13 @@ fi
 if [[ ! -d "${MOTION_FILE}" ]]; then
   echo "Missing motion directory: ${MOTION_FILE}" >&2
   echo "Run: git lfs pull" >&2
+  exit 1
+fi
+
+if [[ -n "${MOTION_KEY}" && "${MOTION_IDS}" != "[0]" && "${ALLOW_FILTERED_MOTION_IDS}" != "true" ]]; then
+  echo "MOTION_KEY filters the motion library before replay." >&2
+  echo "After filtering, MOTION_IDS are local to the filtered set, not global list ids." >&2
+  echo "Use MOTION_IDS='[0]' for a single exact MOTION_KEY, or set ALLOW_FILTERED_MOTION_IDS=true if you really want filtered local ids." >&2
   exit 1
 fi
 
