@@ -1,20 +1,20 @@
 import math
 
-from loguru import logger
 from omegaconf import OmegaConf
 
 
 def register_rl_resolvers():
-
-    try:
-        OmegaConf.register_new_resolver("eval", eval)
-        OmegaConf.register_new_resolver("if", lambda pred, a, b: a if pred else b)
-        OmegaConf.register_new_resolver("eq", lambda x, y: x.lower() == y.lower())
-        OmegaConf.register_new_resolver("sqrt", lambda x: math.sqrt(float(x)))
-        OmegaConf.register_new_resolver("sum", lambda x: sum(x))
-        OmegaConf.register_new_resolver("ceil", lambda x: math.ceil(x))
-        OmegaConf.register_new_resolver("int", lambda x: int(x))
-        OmegaConf.register_new_resolver("len", lambda x: len(x))
-        OmegaConf.register_new_resolver("sum_list", lambda lst: sum(lst))
-    except Exception as e:
-        logger.warning(f"Warning: Some resolvers already registered: {e}")
+    resolvers = {
+        "eval": eval,
+        "if": lambda pred, a, b: a if pred else b,
+        "eq": lambda x, y: x.lower() == y.lower(),
+        "sqrt": lambda x: math.sqrt(float(x)),
+        "sum": lambda x: sum(x),
+        "ceil": lambda x: math.ceil(x),
+        "int": lambda x: int(x),
+        "len": lambda x: len(x),
+        "sum_list": lambda values: sum(values),
+    }
+    for name, resolver in resolvers.items():
+        if not OmegaConf.has_resolver(name):
+            OmegaConf.register_new_resolver(name, resolver)

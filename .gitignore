@@ -98,6 +98,10 @@ tb_logs/
 *.tar
 *.tar.gz
 *.tgz
+
+# These evaluation checkpoints are intentionally tracked through Git LFS.
+!trained_models/finetuned/sonic_custom_1_5_8_ft_gpu7_676/model_step_000300.pt
+!trained_models/official/sonic_release/last.pt
 *.zip
 *.rar
 *.7z

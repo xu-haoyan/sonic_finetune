@@ -58,7 +58,7 @@ from gear_sonic.utils import config_utils, obs_utils
 config_utils.register_rl_resolvers()
 
 
-@hydra.main(config_path="config", config_name="base_eval")
+@hydra.main(config_path="config", config_name="base_eval", version_base="1.1")
 def main(override_config: omegaconf.OmegaConf):
 
     hydra_log_path = os.path.join(hydra_config.HydraConfig.get().runtime.output_dir, "eval.log")
@@ -470,15 +470,14 @@ def main(override_config: omegaconf.OmegaConf):
         )
     env.reinit_dr()
 
-    global_step = checkpoint["state"].global_step
-    exported_policy_path = os.path.join(config.experiment_dir, "exported")
-    os.makedirs(exported_policy_path, exist_ok=True)
-    exported_onnx_name = f"model_step_{global_step:06d}.onnx"
-    new_cp_path = f"{os.path.dirname(config.checkpoint)}/model_step_{global_step:06d}.pt"
-    if not os.path.exists(new_cp_path):
-        shutil.copy(checkpoint_path, new_cp_path)
-
     if config.get("export_onnx_only", False):
+        global_step = checkpoint["state"].global_step
+        exported_policy_path = os.path.join(config.experiment_dir, "exported")
+        os.makedirs(exported_policy_path, exist_ok=True)
+        exported_onnx_name = f"model_step_{global_step:06d}.onnx"
+        new_cp_path = f"{os.path.dirname(config.checkpoint)}/model_step_{global_step:06d}.pt"
+        if not os.path.exists(new_cp_path):
+            shutil.copy(checkpoint_path, new_cp_path)
 
         def get_example_obs():
             obs_dict = env.reset_all()

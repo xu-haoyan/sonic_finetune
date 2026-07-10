@@ -10,12 +10,12 @@ set -euo pipefail
 PYTHON_BIN="${PYTHON_BIN:-python}"
 GPU_ID="${GPU_ID:-0}"
 
-CHECKPOINT="${CHECKPOINT:-trained_models/sonic_custom_1_5_8_ft_gpu7_676/model_step_000300.pt}"
+CHECKPOINT="${CHECKPOINT:-trained_models/finetuned/sonic_custom_1_5_8_ft_gpu7_676/model_step_000300.pt}"
 REPO_MOTION_FILE="datasets/finetune_motion_lib_selected_1_5_8/robot_filtered_676_trimmed"
 LEGACY_MOTION_FILE="data/finetune_motion_lib_selected_1_5_8/robot_filtered_676_trimmed"
 MOTION_FILE="${MOTION_FILE:-${REPO_MOTION_FILE}}"
 SMPL_MOTION_FILE="${SMPL_MOTION_FILE:-dummy}"
-SAVE_RENDERING_DIR="${SAVE_RENDERING_DIR:-data/finetune_motion_lib_selected_1_5_8/reports/eval_model_000300}"
+SAVE_RENDERING_DIR="${SAVE_RENDERING_DIR:-logs_eval/custom_1_5_8/finetuned/sonic_custom_1_5_8_ft_gpu7_676/renders}"
 
 NUM_ENVS="${NUM_ENVS:-6}"
 MAX_RENDER_ENVS="${MAX_RENDER_ENVS:-${NUM_ENVS}}"
@@ -40,6 +40,12 @@ case "${HEADLESS,,}" in
 esac
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+if [[ "${MOTION_FILE}" == *$'\n'* || "${MOTION_FILE}" == *$'\r'* ]]; then
+  echo "MOTION_FILE contains a newline; keep the Hydra override on one physical line." >&2
+  printf 'MOTION_FILE=%q\n' "${MOTION_FILE}" >&2
+  exit 1
+fi
 
 if [[ ! -f "${CHECKPOINT}" ]]; then
   echo "Missing checkpoint: ${CHECKPOINT}" >&2
@@ -78,6 +84,9 @@ cmd=(
   "+max_render_steps=${MAX_RENDER_STEPS}"
   "+run_once=false"
   "+use_wandb=${USE_WANDB}"
+  "++use_encoder=g1"
+  "++manager_env.observations.policy.enable_corruption=false"
+  "++manager_env.observations.tokenizer.enable_corruption=false"
   "++manager_env.commands.motion.motion_lib_cfg.motion_file=${MOTION_FILE}"
   "++manager_env.commands.motion.motion_lib_cfg.smpl_motion_file=${SMPL_MOTION_FILE}"
 )
