@@ -283,7 +283,7 @@ def main(config: OmegaConf):
         args_cli.kit_args = kit_args
 
         # AppLauncher can't handle multiple processes creating it at the same time so we need a lock
-        _lock_path = "/tmp/isaaclab_app_launcher.lock"
+        _lock_path = f"/tmp/isaaclab_app_launcher_{os.getuid()}.lock"
         _local_rank = int(os.environ.get("LOCAL_RANK", 0))
         with FileLock(_lock_path):
             app_launcher = AppLauncher(args_cli)

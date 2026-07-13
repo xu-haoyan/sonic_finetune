@@ -199,6 +199,21 @@ def main(override_config: omegaconf.OmegaConf):
         return default_idx
 
     render_gpu_idx = _pick_display_gpu_index(default_idx=0)
+    if config.multi_gpu:
+        visible_devices = [
+            entry.strip()
+            for entry in os.environ.get("CUDA_VISIBLE_DEVICES", "").split(",")
+            if entry.strip()
+        ]
+        local_rank = accelerator.local_process_index
+        if local_rank < len(visible_devices) and visible_devices[local_rank].isdigit():
+            render_gpu_idx = int(visible_devices[local_rank])
+        else:
+            render_gpu_idx = local_rank
+        logger.info(
+            f"Rank {accelerator.process_index}: CUDA device={device}, "
+            f"Vulkan activeGpu={render_gpu_idx}"
+        )
 
     if simulator_type == "IsaacSim":
         try:
@@ -233,14 +248,19 @@ def main(override_config: omegaconf.OmegaConf):
         args_cli.device = device
 
         base_kit_args = (
-            "--/log/level=error --/log/fileLogLevel=error --/log/outputStreamLevel=error"
+            "--/log/level=error --/log/fileLogLevel=error --/log/outputStreamLevel=error "
+            "--/renderer/multiGpu/enabled=false --/renderer/multiGpu/autoEnable=false"
         )
+        if config.multi_gpu:
+            base_kit_args += f" --/renderer/activeGpu={render_gpu_idx}"
         if args_cli.headless:
             args_cli.kit_args = base_kit_args + " --no-window"
+        elif config.multi_gpu:
+            args_cli.kit_args = base_kit_args
         else:
             args_cli.kit_args = base_kit_args + f" --/renderer/activeGpu={render_gpu_idx}"
 
-        _lock_path = "/tmp/isaaclab_app_launcher.lock"  # noqa: S108
+        _lock_path = f"/tmp/isaaclab_app_launcher_{os.getuid()}.lock"  # noqa: S108
         with filelock.FileLock(_lock_path):
             app_launcher = AppLauncher(args_cli)
         simulation_app = app_launcher.app  # noqa: F841

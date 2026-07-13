@@ -196,8 +196,9 @@ class ImEvalCallback(TrainerCallback):
             metrics_eval = self._post_evaluate_policy(actor_state)
 
             if self.eval_only:
-                if self.output_dir is not None:
+                if self.output_dir is not None and self.accelerator.is_main_process:
                     self.save_metrics_eval(metrics_eval)
+                self.accelerator.wait_for_everyone()
             else:
                 metrics_eval["eval/all_metrics_dict"] = create_html_table(
                     metrics_eval["eval/all_metrics_dict"]
@@ -872,9 +873,17 @@ class ImEvalCallback(TrainerCallback):
         eval_time = (time.time() - self.time_eval_start) / 60  # in minutes
         obj_str = ""
         if self._has_object and len(self.obj_pos_error_all) > 0:
-            mean_obj_pos_err = np.mean([v for batch in self.obj_pos_error_all for v in batch])
-            obj_str = f" | ObjPosErr: {mean_obj_pos_err:.4f}m"
-        update_str = f"Terminated: {self.terminate_state.sum().item()} | max frames: {curr_max} | steps {self.curr_steps} | env_loop: {self.env_eval_loop_idx} | eval_time: {eval_time:.1f}m | Start: {self.env.start_idx} | Succ rate: {self.success_rate:.3f} | Mpjpe: {np.mean(self.mpjpe_all) * 1000:.3f}{obj_str}"
+            obj_pos_errors = [v for batch in self.obj_pos_error_all for v in batch]
+            if obj_pos_errors:
+                mean_obj_pos_err = np.mean(obj_pos_errors)
+                obj_str = f" | ObjPosErr: {mean_obj_pos_err:.4f}m"
+        mpjpe_str = f"{np.mean(self.mpjpe_all) * 1000:.3f}" if self.mpjpe_all else "n/a"
+        update_str = (
+            f"Terminated: {self.terminate_state.sum().item()} | max frames: {curr_max} | "
+            f"steps {self.curr_steps} | env_loop: {self.env_eval_loop_idx} | "
+            f"eval_time: {eval_time:.1f}m | Start: {self.env.start_idx} | "
+            f"Succ rate: {self.success_rate:.3f} | Mpjpe: {mpjpe_str}{obj_str}"
+        )
         self.pbar.set_description(update_str)
 
         return actor_state
